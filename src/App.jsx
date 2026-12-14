@@ -10,15 +10,16 @@ import Insights from './pages/Insights'
 import AIConsultant from './pages/AIConsultant'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
+import Overview from './pages/Overview'
 import NotFound from './pages/NotFound'
 
-/** Prototype auth gate — sends signed-out visitors to the login screen. */
+/** Auth gate — sends signed-out visitors to the public overview page. */
 function RequireAuth({ children }) {
   const { session } = useApp()
   const location = useLocation()
 
   if (!session) {
-    return <Navigate to="/login" replace state={{ from: location }} />
+    return <Navigate to="/overview" replace state={{ from: location }} />
   }
 
   return children
@@ -32,6 +33,7 @@ export default function App() {
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
         <Routes>
+          <Route path="/overview" element={<Overview />} />
           <Route path="/login" element={<Login />} />
           <Route
             element={
