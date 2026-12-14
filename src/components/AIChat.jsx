@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CornerDownLeft, RotateCcw, Send, Sparkles, UserRound, Zap } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import { AI_FALLBACK, AI_KNOWLEDGE, AI_SUGGESTED_QUESTIONS } from '../data/mockData'
@@ -142,14 +142,6 @@ export default function AIChat() {
       unsubscribe()
     }
   }, [])
-
-  const asked = useMemo(
-    () =>
-      new Set(
-        chat.filter((m) => m.role === 'user').map((m) => m.text.toLowerCase()),
-      ),
-    [chat],
-  )
 
   const send = async (raw) => {
     const question = (raw ?? input).trim()
@@ -339,19 +331,17 @@ export default function AIChat() {
       {/* suggestions */}
       <div className="border-t border-slate-100 px-4 pt-3 sm:px-5 dark:border-slate-800">
         <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-3">
-          {AI_SUGGESTED_QUESTIONS.filter((q) => !asked.has(q.toLowerCase())).map(
-            (question) => (
-              <button
-                key={question}
-                type="button"
-                onClick={() => send(question)}
-                disabled={typing}
-                className="chip chip-idle shrink-0 whitespace-nowrap disabled:opacity-50"
-              >
-                {question}
-              </button>
-            ),
-          )}
+          {AI_SUGGESTED_QUESTIONS.map((question) => (
+            <button
+              key={question}
+              type="button"
+              onClick={() => send(question)}
+              disabled={typing}
+              className="chip chip-idle shrink-0 whitespace-nowrap disabled:opacity-50"
+            >
+              {question}
+            </button>
+          ))}
         </div>
       </div>
 
