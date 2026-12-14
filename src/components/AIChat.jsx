@@ -3,7 +3,12 @@ import { CornerDownLeft, RotateCcw, Send, Sparkles, UserRound, Zap } from 'lucid
 import ReactMarkdown from 'react-markdown'
 import { AI_FALLBACK, AI_KNOWLEDGE, AI_SUGGESTED_QUESTIONS } from '../data/mockData'
 import { useApp } from '../context/AppContext'
-import { askGeminiFinancialAdvisor, isGeminiConfigured } from '../services/geminiService'
+import {
+  askGeminiFinancialAdvisor,
+  isGeminiConfigured,
+  probeAiAvailability,
+  subscribeAiStatus,
+} from '../services/geminiService'
 import Button from './ui/Button'
 
 const MARKDOWN_COMPONENTS = {
@@ -115,12 +120,28 @@ export default function AIChat() {
 
   const [input, setInput] = useState('')
   const [typing, setTyping] = useState(false)
+  const [aiReady, setAiReady] = useState(isGeminiConfigured())
   const scrollRef = useRef(null)
 
   useEffect(() => {
     const node = scrollRef.current
     if (node) node.scrollTop = node.scrollHeight
   }, [chat, typing])
+
+  useEffect(() => {
+    let active = true
+    setAiReady(isGeminiConfigured())
+    probeAiAvailability().then((ready) => {
+      if (active) setAiReady(ready)
+    })
+    const unsubscribe = subscribeAiStatus((status) => {
+      if (active) setAiReady(Boolean(status.available))
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
 
   const asked = useMemo(
     () =>
@@ -188,7 +209,7 @@ export default function AIChat() {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <p className="heading text-[14px] font-semibold">SPENANCE AI</p>
-            {isGeminiConfigured() ? (
+            {aiReady ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 Gemini Cloud
@@ -203,7 +224,7 @@ export default function AIChat() {
           <p className="muted text-[11px] font-medium">
             {typing
               ? 'Analyzing your live portfolio…'
-              : isGeminiConfigured()
+              : aiReady
                 ? 'Online · Powered by Google Gemini'
                 : 'Online · Live Financial Intelligence'}
           </p>
@@ -361,7 +382,7 @@ export default function AIChat() {
 
       <div className="hidden items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-2 text-[10px] font-medium text-slate-400 sm:flex dark:border-slate-800">
         <CornerDownLeft size={11} /> Press Enter to send ·{' '}
-        {isGeminiConfigured()
+        {aiReady
           ? 'live portfolio analysis powered by Gemini'
           : 'live portfolio analysis engine'}
       </div>

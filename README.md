@@ -38,7 +38,10 @@ Copy `.env.example` to `.env` (and configure the same variables in your hosting 
 | `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase sender ID |
 | `VITE_FIREBASE_APP_ID` | Firebase App ID |
-| `VITE_GEMINI_API_KEY` | Optional Google Gemini API key for cloud AI responses (falls back to built-in portfolio engine) |
+| `GEMINI_API_KEY` | **Server only.** Google Gemini key used by the `/api/gemini` function. Never sent to the browser. |
+| `FIREBASE_WEB_API_KEY` | Optional. Public Firebase web key used to verify signed-in users on `/api/gemini` (defaults to `VITE_FIREBASE_API_KEY`). |
+
+> **Secrets:** only `VITE_*` values reach the browser. Keep `GEMINI_API_KEY` server-side: the app calls the `/api/gemini` function (`api/gemini.js`), which holds the key and checks the caller's Firebase sign-in.
 
 > **Firebase setup:** Deploy `firestore.rules` to your Firebase project (`spenance-8bf44` in `.firebaserc`) and add your production hostname under **Firebase Console → Authentication → Settings → Authorized domains** for Google Sign-In.
 

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
@@ -13,7 +14,11 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { AI_GREETING, AI_INSIGHT_CARDS } from '../data/mockData'
-import { isGeminiConfigured } from '../services/geminiService'
+import {
+  isGeminiConfigured,
+  probeAiAvailability,
+  subscribeAiStatus,
+} from '../services/geminiService'
 import {
   formatINR,
   formatLongDate,
@@ -43,6 +48,22 @@ export default function AIConsultant() {
     loans,
   } = useApp()
   const navigate = useNavigate()
+  const [aiReady, setAiReady] = useState(isGeminiConfigured())
+
+  useEffect(() => {
+    let active = true
+    setAiReady(isGeminiConfigured())
+    probeAiAvailability().then((ready) => {
+      if (active) setAiReady(ready)
+    })
+    const unsubscribe = subscribeAiStatus((status) => {
+      if (active) setAiReady(Boolean(status.available))
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
 
   const quickStats = [
     {
@@ -97,7 +118,7 @@ export default function AIConsultant() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {isGeminiConfigured() ? (
+          {aiReady ? (
             <Badge tone="emerald" icon={Sparkles}>
               Gemini Cloud Active
             </Badge>

@@ -1,20 +1,80 @@
 /**
  * ------------------------------------------------------------------
  * SPENANCE — Google Gemini AI Integration
- * Direct integration with Gemini 1.5 Pro / Flash API
+ * The browser calls /api/gemini, our own server function, which holds
+ * the Gemini API key. No key is shipped to the browser.
  * Analyzes live transactions, budgets, cash flow & loans.
  * ------------------------------------------------------------------
  */
 
+import { auth } from '../config/firebase'
 import { generateSmartFinancialResponse } from './smartAdvisor'
 
-const GEMINI_LOCAL_KEY = 'spenance.gemini.key'
-const CANDIDATE_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-1.5-flash',
-]
-const REQUEST_TIMEOUT_MS = 8000
+const AI_ENDPOINT = '/api/gemini'
+const CANDIDATE_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash']
+const REQUEST_TIMEOUT_MS = 16000
+
+let aiStatus = { available: false, authRequired: false, checked: false }
+let probePromise = null
+const listeners = new Set()
+
+function notify() {
+  for (const listener of listeners) {
+    try {
+      listener(aiStatus)
+    } catch {
+      /* a bad listener must not break the others */
+    }
+  }
+}
+
+/** Cached answer to "is the AI service reachable right now?". */
+export function getAiStatus() {
+  return aiStatus
+}
+
+/** Convenience reader for components that only need the flag. */
+export function isGeminiConfigured() {
+  return aiStatus.available
+}
+
+/** Tell the UI when the answer to probeAiAvailability() changes. */
+export function subscribeAiStatus(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/**
+ * Asks the server whether the AI service is live. Safe to call often:
+ * the answer is cached until `force` is set.
+ */
+export function probeAiAvailability({ force = false } = {}) {
+  if (typeof window === 'undefined') return Promise.resolve(false)
+  if (probePromise && !force) return probePromise
+
+  probePromise = fetch(AI_ENDPOINT, {
+    method: 'GET',
+    headers: { accept: 'application/json' },
+    cache: 'no-store',
+  })
+    .then((response) => (response.ok ? response.json() : { available: false }))
+    .then((data) => {
+      aiStatus = {
+        available: Boolean(data.available),
+        authRequired: Boolean(data.authRequired),
+        checked: true,
+      }
+      notify()
+      return aiStatus.available
+    })
+    .catch(() => {
+      aiStatus = { ...aiStatus, available: false, checked: true }
+      notify()
+      return false
+    })
+
+  return probePromise
+}
 
 function createTimeoutSignal(ms) {
   if (typeof AbortController === 'undefined') return { signal: undefined, cancel: () => {} }
@@ -24,81 +84,19 @@ function createTimeoutSignal(ms) {
 }
 
 /**
- * Returns the currently configured Gemini API Key from .env or localStorage.
+ * Sends the signed-in user's Firebase ID token, so the server can refuse
+ * requests from anyone who is not signed in.
  */
-export function getGeminiApiKey() {
-  if (typeof window !== 'undefined') {
-    const custom = window.localStorage.getItem(GEMINI_LOCAL_KEY)
-    if (custom && custom.trim().length > 10) return custom.trim()
-  }
-  return (import.meta.env.VITE_GEMINI_API_KEY || '').trim()
-}
-
-/**
- * Saves a user-provided Gemini API Key to local storage.
- */
-export function setGeminiApiKey(key) {
-  if (typeof window === 'undefined') return
-  if (!key) {
-    window.localStorage.removeItem(GEMINI_LOCAL_KEY)
-  } else {
-    window.localStorage.setItem(GEMINI_LOCAL_KEY, key.trim())
-  }
-}
-
-/**
- * Checks whether a valid Gemini API key is configured.
- */
-export function isGeminiConfigured() {
-  const key = getGeminiApiKey()
-  return Boolean(key && key.length > 15)
-}
-
-/**
- * Tests a candidate Gemini API key by making a lightweight request.
- */
-export async function testGeminiApiKey(candidateKey) {
-  const key = candidateKey || getGeminiApiKey()
-  if (!key || key.trim().length < 15) {
-    return { success: false, error: 'API key is too short or empty.' }
-  }
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${CANDIDATE_MODELS[0]}:generateContent?key=${key.trim()}`
-  const payload = {
-    contents: [
-      {
-        role: 'user',
-        parts: [{ text: 'Respond with the single word: "READY"' }],
-      },
-    ],
-    generationConfig: { maxOutputTokens: 10 },
-  }
-
-  const { signal, cancel } = createTimeoutSignal(REQUEST_TIMEOUT_MS)
+async function authHeaders() {
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal,
-    })
-
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => ({}))
-      const msg = errJson.error?.message || `HTTP ${res.status}`
-      return { success: false, error: msg }
-    }
-
-    const data = await res.json()
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
-    return { success: true, text: text.trim() }
-  } catch (err) {
-    return { success: false, error: err.message || 'Network connection failed.' }
-  } finally {
-    cancel()
+    const user = auth?.currentUser
+    if (!user) return {}
+    const token = await user.getIdToken()
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  } catch {
+    return {}
   }
 }
-
 
 /**
  * Builds a structured financial context prompt with the user's live data.
@@ -177,58 +175,47 @@ INSTRUCTIONS:
 }
 
 /**
- * Sends a query with the user's live financial context to the Gemini API,
+ * Sends a query with the user's live financial context to our server,
  * or falls back seamlessly to the smart built-in engine.
  */
 export async function askGeminiFinancialAdvisor(userQuestion, financialContext) {
-  const apiKey = getGeminiApiKey()
+  const prompt = buildFinancialPrompt(financialContext, userQuestion)
+  const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) }
 
-  // If Gemini API Key is configured, attempt calling Google Gemini
-  if (apiKey && apiKey.length > 15) {
-    const promptText = buildFinancialPrompt(financialContext, userQuestion)
+  for (const model of CANDIDATE_MODELS) {
+    const { signal, cancel } = createTimeoutSignal(REQUEST_TIMEOUT_MS)
+    try {
+      const response = await fetch(AI_ENDPOINT, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          prompt,
+          model,
+          temperature: 0.65,
+          maxOutputTokens: 800,
+        }),
+        signal,
+      })
 
-    const payload = {
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: promptText }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.65,
-        maxOutputTokens: 800,
-      },
-    }
-
-    // Try Gemini models in order of speed and capability
-    for (const model of CANDIDATE_MODELS) {
-      const { signal, cancel } = createTimeoutSignal(REQUEST_TIMEOUT_MS)
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal,
-        })
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}))
-          const errorMsg = errorData.error?.message || `HTTP ${response.status}`
-          console.warn(`Gemini [${model}] responded with error:`, errorMsg)
-          continue
-        }
-
-        const data = await response.json()
-        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text
-        if (rawText && rawText.trim().length > 0) {
-          return parseGeminiResponse(rawText)
-        }
-      } catch (err) {
-        console.warn(`Gemini [${model}] request failed:`, err)
-      } finally {
-        cancel()
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        console.warn(`SPENANCE AI [${model}]:`, errorData.message || `HTTP ${response.status}`)
+        if (response.status === 401 || response.status === 503) break
+        continue
       }
+
+      const data = await response.json().catch(() => ({}))
+      if (data.text && data.text.trim().length > 0) {
+        if (!aiStatus.available) {
+          aiStatus = { ...aiStatus, available: true }
+          notify()
+        }
+        return parseGeminiResponse(data.text)
+      }
+    } catch (err) {
+      console.warn(`SPENANCE AI [${model}] request failed:`, err)
+    } finally {
+      cancel()
     }
   }
 
