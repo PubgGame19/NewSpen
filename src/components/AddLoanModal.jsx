@@ -131,7 +131,7 @@ export default function AddLoanModal({ open, onClose, initial = null }) {
       paidMonths: Math.round(Number(form.paidMonths) || 0),
       startDate: form.startDate,
       nextPaymentDate: form.nextPaymentDate,
-      purpose: form.purpose.trim() || 'Added from the demo loan manager',
+      purpose: form.purpose.trim() || 'Added from Loan Manager',
       coApplicant: form.coApplicant.trim() || '—',
       moratorium: 'Not applicable',
       status: 'Active',
@@ -168,7 +168,7 @@ export default function AddLoanModal({ open, onClose, initial = null }) {
       open={open}
       onClose={onClose}
       title="Add Loan"
-      description="Track another loan alongside your education and personal loans."
+      description="Add a loan to track EMIs, outstanding balance, and repayment schedule."
       icon={Plus}
       size="lg"
       footer={
@@ -439,7 +439,7 @@ export default function AddLoanModal({ open, onClose, initial = null }) {
 
           <p className="muted mt-3 flex items-start gap-2 text-[11px] leading-snug">
             <Wallet size={13} className="mt-px shrink-0" />
-            The loan is saved in your browser and immediately counts towards the
+            The loan is saved to your account and immediately counts towards the
             outstanding balance, monthly EMI total and debt-to-income ratio.
           </p>
         </div>

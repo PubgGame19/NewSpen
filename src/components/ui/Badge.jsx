@@ -6,6 +6,7 @@ const TONES = {
   sky: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
   indigo:
     'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300',
+  teal: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300',
   violet:
     'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
   slate: 'bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300',

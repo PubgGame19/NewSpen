@@ -59,7 +59,6 @@ export default function Expenses() {
     addTransactionsBatch,
     updateTransaction,
     deleteTransaction,
-    deleteTransactionsByAmount,
     deleteTransactionsByDescription,
     pushToast,
     period,
@@ -124,24 +123,10 @@ export default function Expenses() {
     })
   }
 
-  const faulty3048Count = useMemo(
-    () => expenses.filter((t) => Math.abs(t.amount) === 3048).length,
-    [expenses],
-  )
-
   const placeholderTitleCount = useMemo(
     () => expenses.filter((t) => t.description === 'Imported Transaction').length,
     [expenses],
   )
-
-  const handleCleanup3048 = () => {
-    const count = deleteTransactionsByAmount(3048)
-    pushToast({
-      title: 'Cleaned Up Transactions 🧹',
-      body: `Successfully removed ${count} transactions that had the ₹3,048 account number amount.`,
-      tone: 'emerald',
-    })
-  }
 
   const handleCleanupPlaceholders = () => {
     const count = deleteTransactionsByDescription('Imported Transaction')
@@ -382,33 +367,6 @@ export default function Expenses() {
           )}
         </ResponsiveContainer>
       </ChartCard>
-
-      {/* ------------------------------------------------ 3048 cleanup banner */}
-      {faulty3048Count > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-amber-900 shadow-sm dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 animate-rise">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-400">
-              <AlertTriangle size={20} />
-            </span>
-            <div>
-              <p className="text-[13.5px] font-bold">
-                Found {faulty3048Count} transactions with amount ₹3,048 from previous bank account column mapping.
-              </p>
-              <p className="text-[12px] opacity-80 mt-0.5">
-                The previous import mapped your bank account ending (e.g. "SBI - 3048") instead of the real Amount column. Clean them up in 1 click and re-import with the fixed parser.
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="danger"
-            size="sm"
-            icon={Trash2}
-            onClick={handleCleanup3048}
-          >
-            Remove {faulty3048Count} Faulty (₹3,048) Records
-          </Button>
-        </div>
-      )}
 
       {/* ------------------------------------------------ Imported Transaction placeholder banner */}
       {placeholderTitleCount > 0 && (

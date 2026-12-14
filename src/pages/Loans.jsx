@@ -73,9 +73,9 @@ export default function Loans() {
   const [addOpen, setAddOpen] = useState(false)
   const [prefill, setPrefill] = useState(null)
 
-  const [amount, setAmount] = useState(0)
-  const [rate, setRate] = useState(0)
-  const [years, setYears] = useState(0)
+  const [amount, setAmount] = useState(PRESETS[0].amount)
+  const [rate, setRate] = useState(PRESETS[0].rate)
+  const [years, setYears] = useState(PRESETS[0].years)
 
   /* always read the live record so pay/remove actions refresh the dialog */
   const selected = loans.find((loan) => loan.id === selectedId) || null
@@ -100,9 +100,9 @@ export default function Loans() {
   ]
   const interestShare = ratioPercent(result.totalInterest, result.totalPayment)
 
-  const upcomingLoan = [...loans].sort((a, b) =>
-    a.nextPaymentDate < b.nextPaymentDate ? -1 : 1,
-  )[0]
+  const upcomingLoan = [...loans]
+    .filter((loan) => loan.status !== 'Closed')
+    .sort((a, b) => (a.nextPaymentDate < b.nextPaymentDate ? -1 : 1))[0]
 
   const summary = [
     {
@@ -160,9 +160,36 @@ export default function Loans() {
                 })
                 return
               }
+              const csvRows = [
+                ['Name', 'Lender', 'Type', 'Status', 'Original Amount', 'Outstanding', 'Interest Rate (%)', 'Monthly EMI', 'Paid Months', 'Tenure Months', 'Next Due Date'].join(','),
+                ...loans.map((l) =>
+                  [
+                    `"${String(l.name || '').replace(/"/g, '""')}"`,
+                    `"${String(l.lender || '').replace(/"/g, '""')}"`,
+                    l.type,
+                    l.status,
+                    l.originalAmount,
+                    l.outstanding,
+                    l.interestRate,
+                    l.emi,
+                    l.paidMonths,
+                    l.tenureMonths,
+                    l.nextPaymentDate,
+                  ].join(','),
+                ),
+              ].join('\n')
+              const blob = new Blob([csvRows], { type: 'text/csv;charset=utf-8;' })
+              const url = URL.createObjectURL(blob)
+              const link = document.createElement('a')
+              link.href = url
+              link.download = 'spenance-repayment-report.csv'
+              document.body.appendChild(link)
+              link.click()
+              document.body.removeChild(link)
+              URL.revokeObjectURL(url)
               pushToast({
-                title: 'Repayment report generated',
-                body: `A summary of your ${loans.length} active loans has been exported.`,
+                title: 'Repayment report exported',
+                body: `Downloaded spenance-repayment-report.csv for ${loans.length} tracked loan(s).`,
                 tone: 'emerald',
               })
             }}
@@ -548,7 +575,7 @@ export default function Loans() {
                   Keep tenure shorter
                 </p>
                 <p className="muted mt-1 text-[11px] leading-snug">
-                  A 5-year loan at {Number(rate).toFixed(1)}% costs{' '}
+                  A {Number(years) || 1}-year loan at {Number(rate).toFixed(1)}% costs{' '}
                   {interestShare.toFixed(0)}% of your total payment as interest.
                   Every extra EMI paid early reduces this share.
                 </p>
@@ -572,6 +599,9 @@ export default function Loans() {
                     size="sm"
                     icon={Plus}
                     onClick={() => {
+                      const nextDue = new Date()
+                      nextDue.setMonth(nextDue.getMonth() + 1)
+                      const nextIso = `${nextDue.getFullYear()}-${String(nextDue.getMonth() + 1).padStart(2, '0')}-${String(nextDue.getDate()).padStart(2, '0')}`
                       setPrefill({
                         name: '',
                         lender: '',
@@ -582,7 +612,7 @@ export default function Loans() {
                         emi: String(result.emi),
                         tenureMonths: String(result.months),
                         paidMonths: '0',
-                        nextPaymentDate: '2026-10-05',
+                        nextPaymentDate: nextIso,
                       })
                       setAddOpen(true)
                     }}

@@ -1,6 +1,7 @@
 const VARIANTS = {
   primary: 'btn-primary',
   ghost: 'btn-ghost',
+  outline: 'btn-outline',
   soft: 'btn-soft',
   danger: 'btn-danger',
 }

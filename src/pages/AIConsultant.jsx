@@ -38,6 +38,7 @@ export default function AIConsultant() {
     score,
     scoreLabel,
     emiTotal,
+    debtToIncome,
     period,
     loans,
   } = useApp()
@@ -70,10 +71,10 @@ export default function AIConsultant() {
     },
     {
       label: 'Debt-to-income',
-      value: `${profile.debtToIncome}%`,
+      value: `${debtToIncome.toFixed(1)}%`,
       icon: Landmark,
       tone: 'amber',
-      progress: profile.debtToIncome,
+      progress: debtToIncome,
       scale: 50,
     },
   ]

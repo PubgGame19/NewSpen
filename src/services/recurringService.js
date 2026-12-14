@@ -20,6 +20,13 @@ import { db, isFirebaseConfigured } from '../config/firebase'
 
 const RECURRING_LOCAL_STORAGE = 'spenance.recurring.v1'
 
+function formatLocalIso(date) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
 /**
  * Calculates the next due date based on frequency and day of month.
  */
@@ -38,7 +45,7 @@ export function calculateNextDueDate(dayOfMonth = 1, frequency = 'monthly', from
     next.setFullYear(next.getFullYear() + 1)
   }
 
-  return next.toISOString().slice(0, 10)
+  return formatLocalIso(next)
 }
 
 function getDaysInMonth(year, month) {
@@ -67,6 +74,18 @@ export function saveLocalRecurringRules(rules) {
     window.localStorage.setItem(RECURRING_LOCAL_STORAGE, JSON.stringify(rules))
   } catch (err) {
     console.warn('Could not save recurring rules to localStorage:', err)
+  }
+}
+
+/**
+ * Clears recurring rules from local storage.
+ */
+export function clearLocalRecurringRules() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(RECURRING_LOCAL_STORAGE)
+  } catch (err) {
+    console.warn('Could not clear recurring rules from localStorage:', err)
   }
 }
 
@@ -156,7 +175,7 @@ export async function deleteRecurringRule(uid, ruleId) {
  * Generates transactions for any rule where today >= nextRunDate.
  * Returns { transactionsToCreate, updatedRules }.
  */
-export function evaluateDueRecurringRules(rules = [], todayStr = new Date().toISOString().slice(0, 10)) {
+export function evaluateDueRecurringRules(rules = [], todayStr = formatLocalIso(new Date())) {
   const transactionsToCreate = []
   const updatedRules = []
 
@@ -176,14 +195,14 @@ export function evaluateDueRecurringRules(rules = [], todayStr = new Date().toIS
         date: nextRun,
         description: rule.title,
         amount: Number(rule.amount) || 0,
-        category: rule.category || (Number(rule.amount) > 0 ? 'Salary' : 'Utilities'),
+        category: rule.category || (Number(rule.amount) > 0 ? 'Salary' : 'Bills'),
         method: rule.method || 'Auto-Debit',
         note: `Automated recurring: ${rule.frequency || 'monthly'} schedule`,
       }
       transactionsToCreate.push(txn)
 
-      // Advance nextRunDate
-      const nextDateObj = new Date(nextRun)
+      // Advance nextRunDate in local calendar time
+      const nextDateObj = new Date(`${nextRun}T00:00:00`)
       if (rule.frequency === 'weekly') {
         nextDateObj.setDate(nextDateObj.getDate() + 7)
       } else if (rule.frequency === 'yearly') {
@@ -198,7 +217,7 @@ export function evaluateDueRecurringRules(rules = [], todayStr = new Date().toIS
       updatedRules.push({
         ...rule,
         lastRunDate: nextRun,
-        nextRunDate: nextDateObj.toISOString().slice(0, 10),
+        nextRunDate: formatLocalIso(nextDateObj),
       })
     }
   }

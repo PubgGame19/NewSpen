@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Area,
@@ -25,7 +26,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { CATEGORY_META, INSIGHTS } from '../data/mockData'
+import { CATEGORY_META } from '../data/mockData'
 import { ratioPercent } from '../utils/finance'
 import {
   formatINR,
@@ -59,11 +60,92 @@ export default function Insights() {
     emiTotal,
     loanOutstanding,
     loans,
+    budgetTotal,
     budgetUsagePercent,
-    profile,
+    debtToIncome,
+    deltas,
+    prevMonthLong,
   } = useApp()
   const navigate = useNavigate()
   const theme = useChartTheme()
+
+  const liveInsights = useMemo(() => {
+    const list = []
+    const topCategory = [...categoryRows].sort((a, b) => b.spent - a.spent)[0]
+    const overBudget = categoryRows.filter((r) => r.limit > 0 && r.usedPercent >= 85)
+
+    if (totalIncome > 0) {
+      list.push({
+        id: 'ins-savings',
+        icon: 'PiggyBank',
+        tone: savingsRate >= 20 ? 'emerald' : 'amber',
+        tag: savingsRate >= 20 ? 'On target' : 'Opportunity',
+        title:
+          savingsRate >= 20
+            ? `Strong ${formatPercent(savingsRate)} savings rate`
+            : `Savings rate at ${formatPercent(savingsRate)}`,
+        body:
+          savingsRate >= 20
+            ? `You retained ${formatINR(netSavings)} this month, clearing the 20% wealth-building benchmark.`
+            : `Target saving at least 20% (${formatINR(Math.round(totalIncome * 0.2))}/mo) to strengthen your emergency reserve.`,
+      })
+    }
+
+    if (overBudget.length > 0) {
+      const top = overBudget[0]
+      list.push({
+        id: 'ins-budget',
+        icon: 'AlertTriangle',
+        tone: 'rose',
+        tag: 'Budget Watch',
+        title: `${top.category} at ${Math.round(top.usedPercent)}% of limit`,
+        body: `Spent ${formatINR(top.spent)} against a ${formatINR(top.limit)} envelope. Reallocate or slow discretionary spend.`,
+      })
+    } else if (budgetTotal > 0 && totalExpenses > 0) {
+      list.push({
+        id: 'ins-budget-ok',
+        icon: 'CheckCircle2',
+        tone: 'emerald',
+        tag: 'Controlled',
+        title: `Budget usage at ${formatPercentDown(budgetUsagePercent)}`,
+        body: `Spending is paced within your ${formatINR(budgetTotal)} monthly envelope across all categories.`,
+      })
+    } else if (topCategory && topCategory.spent > 0) {
+      list.push({
+        id: 'ins-top-cat',
+        icon: 'BarChart3',
+        tone: 'sky',
+        tag: 'Top Spend',
+        title: `${topCategory.category} leads spending`,
+        body: `Accounts for ${formatINR(topCategory.spent)} (${ratioPercent(topCategory.spent, totalExpenses).toFixed(1)}% of total outflows).`,
+      })
+    }
+
+    if (loans.length > 0) {
+      list.push({
+        id: 'ins-debt',
+        icon: 'Landmark',
+        tone: debtToIncome > 35 ? 'amber' : 'sky',
+        tag: 'Debt Load',
+        title: `${debtToIncome.toFixed(1)}% Debt-to-Income ratio`,
+        body: `Servicing ${formatINR(emiTotal)}/month across ${loans.length} loan(s) with ${formatINR(loanOutstanding)} remaining.`,
+      })
+    }
+
+    return list
+  }, [
+    categoryRows,
+    totalIncome,
+    totalExpenses,
+    netSavings,
+    savingsRate,
+    budgetTotal,
+    budgetUsagePercent,
+    loans.length,
+    emiTotal,
+    loanOutstanding,
+    debtToIncome,
+  ])
 
   const categoryChart = categoryRows
     .map((row) => ({
@@ -94,7 +176,7 @@ export default function Insights() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="emerald" icon={Sparkles}>
-            {INSIGHTS.length} insights
+            {liveInsights.length} {liveInsights.length === 1 ? 'insight' : 'insights'}
           </Badge>
           <Button
             variant="ghost"
@@ -111,8 +193,8 @@ export default function Insights() {
         <StatCard
           label="Savings Rate"
           value={formatPercent(savingsRate)}
-          delta={0}
-          deltaLabel="vs last month"
+          delta={deltas?.savings?.value ?? undefined}
+          deltaLabel={deltas?.savings?.value !== null ? 'vs last month' : 'Current month'}
           icon={PiggyBank}
           tone="emerald"
           spark={savingsGrowth.map((row) => row.saved)}
@@ -136,7 +218,6 @@ export default function Insights() {
           deltaLabel={scoreLabel.label}
           icon={Gauge}
           tone="indigo"
-          spark={[68, 71, 74, 76, 79, score.total]}
         />
         <StatCard
           label="Total Debt"
@@ -154,9 +235,9 @@ export default function Insights() {
           subtitle="Generated from this month's transactions and budgets."
           className="mb-4"
         />
-        {INSIGHTS.length > 0 ? (
+        {liveInsights.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {INSIGHTS.map((insight) => (
+            {liveInsights.map((insight) => (
               <InsightCard
                 key={insight.id}
                 icon={insight.icon}
@@ -371,7 +452,7 @@ export default function Insights() {
         <ChartCard
           eyebrow="Categories"
           title="Expense Categories"
-          subtitle={`${formatINR(totalExpenses)} total · vs August`}
+          subtitle={`${formatINR(totalExpenses)} total · vs ${prevMonthLong}`}
           height={280}
         >
           <ResponsiveContainer width="100%" height="100%">
@@ -484,7 +565,7 @@ export default function Insights() {
             subtitle={`${formatINR(loanOutstanding)} outstanding across ${loans.length} ${
               loans.length === 1 ? 'loan' : 'loans'
             }`}
-            action={<Badge tone="sky">{profile.debtToIncome}% DTI</Badge>}
+            action={<Badge tone="sky">{debtToIncome.toFixed(1)}% DTI</Badge>}
           />
 
           <div className="mt-5 space-y-5">
@@ -596,13 +677,16 @@ export default function Insights() {
                     </td>
                     <td
                       className={`tabular px-5 py-3.5 text-[13px] font-semibold ${
-                        up
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : 'text-emerald-600 dark:text-emerald-400'
+                        row.delta === null
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : up
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
                       }`}
                     >
-                      {up ? '+' : ''}
-                      {row.delta.toFixed(1)}%
+                      {row.delta === null
+                        ? '—'
+                        : `${up ? '+' : ''}${row.delta.toFixed(1)}%`}
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">

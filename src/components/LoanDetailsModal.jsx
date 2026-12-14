@@ -128,13 +128,32 @@ export default function LoanDetailsModal({ loan, open, onClose }) {
               <Button
                 variant="ghost"
                 icon={Download}
-                onClick={() =>
+                onClick={() => {
+                  const fullSchedule = buildSchedule(
+                    loan,
+                    Math.max(1, (loan.tenureMonths || 12) - (loan.paidMonths || 0)),
+                  )
+                  const csvRows = [
+                    ['Instalment', 'Due Date', 'Opening Balance', 'Interest', 'Principal', 'Closing Balance'].join(','),
+                    ...fullSchedule.map((row) =>
+                      [row.label, row.iso, row.opening, row.interest, row.principal, row.closing].join(','),
+                    ),
+                  ].join('\n')
+                  const blob = new Blob([csvRows], { type: 'text/csv;charset=utf-8;' })
+                  const url = URL.createObjectURL(blob)
+                  const link = document.createElement('a')
+                  link.href = url
+                  link.download = `${loan.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-schedule.csv`
+                  document.body.appendChild(link)
+                  link.click()
+                  document.body.removeChild(link)
+                  URL.revokeObjectURL(url)
                   pushToast({
-                    title: 'Statement ready',
-                    body: `${loan.name} repayment schedule exported as a demo PDF.`,
+                    title: 'Schedule exported',
+                    body: `${loan.name} repayment schedule downloaded as CSV.`,
                     tone: 'sky',
                   })
-                }
+                }}
               >
                 Statement
               </Button>

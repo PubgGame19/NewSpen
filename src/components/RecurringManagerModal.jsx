@@ -20,6 +20,24 @@ import { formatINR, formatLongDate } from '../utils/format'
 import Button from './ui/Button'
 import Badge from './ui/Badge'
 
+const DEFAULT_RECURRING_CATEGORY = CATEGORIES.includes('Bills') ? 'Bills' : (CATEGORIES[0] || 'Other')
+
+function formatOrdinal(day) {
+  const n = Number(day) || 1
+  const mod100 = n % 100
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`
+  switch (n % 10) {
+    case 1:
+      return `${n}st`
+    case 2:
+      return `${n}nd`
+    case 3:
+      return `${n}rd`
+    default:
+      return `${n}th`
+  }
+}
+
 export default function RecurringManagerModal({
   isOpen,
   onClose,
@@ -35,7 +53,7 @@ export default function RecurringManagerModal({
     title: '',
     type: 'expense', // 'income' or 'expense'
     amount: '',
-    category: 'Housing',
+    category: DEFAULT_RECURRING_CATEGORY,
     method: 'Auto-Debit',
     frequency: 'monthly',
     dayOfMonth: 1,
@@ -46,7 +64,7 @@ export default function RecurringManagerModal({
       title: '',
       type: 'expense',
       amount: '',
-      category: 'Housing',
+      category: DEFAULT_RECURRING_CATEGORY,
       method: 'Auto-Debit',
       frequency: 'monthly',
       dayOfMonth: 1,
@@ -221,7 +239,7 @@ export default function RecurringManagerModal({
                         setFormData((prev) => ({
                           ...prev,
                           type: 'expense',
-                          category: 'Housing',
+                          category: DEFAULT_RECURRING_CATEGORY,
                         }))
                       }
                       className={`rounded-xl border py-2 text-[12px] font-semibold transition ${
@@ -285,8 +303,8 @@ export default function RecurringManagerModal({
                       className="input text-[12.5px]"
                     >
                       {CATEGORIES.map((cat) => (
-                        <option key={cat.name} value={cat.name}>
-                          {cat.name}
+                        <option key={cat} value={cat}>
+                          {cat}
                         </option>
                       ))}
                     </select>
@@ -357,11 +375,10 @@ export default function RecurringManagerModal({
               </Button>
               <Button
                 variant="outline"
-                icon={RefreshCw}
                 onClick={handleProcessDueNow}
                 disabled={processing}
-                className={processing ? 'animate-spin' : ''}
               >
+                <RefreshCw size={16} strokeWidth={2.2} className={processing ? 'animate-spin shrink-0' : 'shrink-0'} />
                 {processing ? 'Processing...' : 'Run Due Schedules Now'}
               </Button>
             </div>
@@ -434,15 +451,7 @@ export default function RecurringManagerModal({
                           </div>
                           <p className="muted mt-0.5 text-[11px] flex items-center gap-1.5">
                             <Clock size={11} />
-                            Every {rule.dayOfMonth}
-                            {rule.dayOfMonth === 1
-                              ? 'st'
-                              : rule.dayOfMonth === 2
-                                ? 'nd'
-                                : rule.dayOfMonth === 3
-                                  ? 'rd'
-                                  : 'th'}{' '}
-                            of month · Next run: {rule.nextRunDate || 'Pending'}
+                            Every {formatOrdinal(rule.dayOfMonth)} of month · Next run: {rule.nextRunDate || 'Pending'}
                           </p>
                         </div>
                       </div>

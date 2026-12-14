@@ -9,9 +9,19 @@
 import { generateSmartFinancialResponse } from './smartAdvisor'
 
 const GEMINI_LOCAL_KEY = 'spenance.gemini.key'
-const DEFAULT_MODEL = 'gemini-1.5-flash'
-const FALLBACK_MODEL = 'gemini-1.5-pro'
-const NEXT_GEN_MODEL = 'gemini-2.0-flash'
+const CANDIDATE_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+]
+const REQUEST_TIMEOUT_MS = 8000
+
+function createTimeoutSignal(ms) {
+  if (typeof AbortController === 'undefined') return { signal: undefined, cancel: () => {} }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  return { signal: controller.signal, cancel: () => clearTimeout(timer) }
+}
 
 /**
  * Returns the currently configured Gemini API Key from .env or localStorage.
@@ -53,7 +63,7 @@ export async function testGeminiApiKey(candidateKey) {
     return { success: false, error: 'API key is too short or empty.' }
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent?key=${key.trim()}`
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${CANDIDATE_MODELS[0]}:generateContent?key=${key.trim()}`
   const payload = {
     contents: [
       {
@@ -64,11 +74,13 @@ export async function testGeminiApiKey(candidateKey) {
     generationConfig: { maxOutputTokens: 10 },
   }
 
+  const { signal, cancel } = createTimeoutSignal(REQUEST_TIMEOUT_MS)
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal,
     })
 
     if (!res.ok) {
@@ -82,6 +94,8 @@ export async function testGeminiApiKey(candidateKey) {
     return { success: true, text: text.trim() }
   } catch (err) {
     return { success: false, error: err.message || 'Network connection failed.' }
+  } finally {
+    cancel()
   }
 }
 
@@ -187,13 +201,15 @@ export async function askGeminiFinancialAdvisor(userQuestion, financialContext) 
     }
 
     // Try Gemini models in order of speed and capability
-    for (const model of [DEFAULT_MODEL, NEXT_GEN_MODEL, FALLBACK_MODEL]) {
+    for (const model of CANDIDATE_MODELS) {
+      const { signal, cancel } = createTimeoutSignal(REQUEST_TIMEOUT_MS)
       try {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          signal,
         })
 
         if (!response.ok) {
@@ -210,6 +226,8 @@ export async function askGeminiFinancialAdvisor(userQuestion, financialContext) 
         }
       } catch (err) {
         console.warn(`Gemini [${model}] request failed:`, err)
+      } finally {
+        cancel()
       }
     }
   }

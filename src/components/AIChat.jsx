@@ -360,8 +360,10 @@ export default function AIChat() {
       </form>
 
       <div className="hidden items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-2 text-[10px] font-medium text-slate-400 sm:flex dark:border-slate-800">
-        <CornerDownLeft size={11} /> Press Enter to send · responses are
-        predefined for this demo
+        <CornerDownLeft size={11} /> Press Enter to send ·{' '}
+        {isGeminiConfigured()
+          ? 'live portfolio analysis powered by Gemini'
+          : 'live portfolio analysis engine'}
       </div>
     </section>
   )

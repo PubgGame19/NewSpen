@@ -8,17 +8,13 @@ import {
   useState,
 } from 'react'
 import {
-  BALANCE_TREND,
   CATEGORIES,
   DEFAULT_BUDGETS,
   DEMO_MONTH,
   DEMO_USER,
   INITIAL_NOTIFICATIONS,
   INITIAL_TRANSACTIONS,
-  LAST_MONTH_CATEGORIES,
   LOANS,
-  MONTHLY_HISTORY,
-  STAT_DELTAS,
 } from '../data/mockData'
 import { financialScore, ratioPercent, scoreLabel } from '../utils/finance'
 import { formatShortDate } from '../utils/format'
@@ -46,6 +42,7 @@ import {
   addRecurringRule as addRecurringRuleService,
   updateRecurringRule as updateRecurringRuleService,
   deleteRecurringRule as deleteRecurringRuleService,
+  clearLocalRecurringRules,
   evaluateDueRecurringRules,
 } from '../services/recurringService'
 
@@ -206,13 +203,13 @@ export function AppProvider({ children }) {
           const firestoreBalance = rawProfile.openingBalance ?? data['profile.openingBalance']
 
           const resolvedMonthlyIncome =
-            firestoreIncome !== undefined && Number(firestoreIncome) > 0
-              ? Number(firestoreIncome)
+            firestoreIncome !== undefined
+              ? Math.max(0, Number(firestoreIncome) || 0)
               : (Number(prev.profile.monthlyIncome) || 0)
 
           const resolvedOpeningBalance =
             firestoreBalance !== undefined
-              ? Number(firestoreBalance)
+              ? Number(firestoreBalance) || 0
               : (Number(prev.profile.openingBalance) || 0)
 
           const profile = {
@@ -271,7 +268,7 @@ export function AppProvider({ children }) {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
     } catch {
-      /* storage full / disabled — demo keeps working in memory */
+      /* storage full / disabled — keep running in memory */
     }
   }, [state])
 
@@ -604,7 +601,19 @@ export function AppProvider({ children }) {
 
   const updateProfile = useCallback(
     (patch) => {
-      setState((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }))
+      setState((prev) => {
+        const nextTransactions =
+          patch.monthlyIncome !== undefined
+            ? prev.transactions.filter(
+                (t) => t.id !== 'tx_salary_init' && !t.id?.startsWith('income-salary-'),
+              )
+            : prev.transactions
+        return {
+          ...prev,
+          profile: { ...prev.profile, ...patch },
+          transactions: nextTransactions,
+        }
+      })
       if (session?.isFirebaseUser && session?.uid) {
         updateProfileFirestore(session.uid, patch).catch(console.error)
       }
@@ -767,18 +776,25 @@ export function AppProvider({ children }) {
   }, [])
 
   const resetAllUserData = useCallback(async () => {
-    setState({
+    setState((prev) => ({
       ...INITIAL_STATE,
+      theme: prev.theme,
+      sidebarCollapsed: prev.sidebarCollapsed,
       transactions: [],
       loans: [],
       budgets: DEFAULT_BUDGETS,
+      notifications: [],
+      chat: DEFAULT_CHAT,
       profile: {
-        ...INITIAL_STATE.profile,
+        ...prev.profile,
+        openingBalance: 0,
         monthlyIncome: 0,
         emergencyFund: 0,
         debtToIncome: 0,
       },
-    })
+    }))
+    setRecurringRules([])
+    clearLocalRecurringRules()
     try {
       window.localStorage.removeItem(STORAGE_KEY)
     } catch {}
@@ -814,11 +830,32 @@ export function AppProvider({ children }) {
     const netNow = transactions.reduce((sum, t) => sum + t.amount, 0)
     const balance = Math.round(baseBalance + netNow)
 
-    /* per-category totals */
+    const now = new Date()
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    const prevMonthPrefix = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`
+    const prevMonthShort = prevMonthDate.toLocaleDateString('en-US', { month: 'short' })
+    const prevMonthLong = prevMonthDate.toLocaleDateString('en-US', { month: 'long' })
+
+    /* per-category totals (current spend + real previous-month comparison) */
     const categoryTotals = CATEGORIES.reduce((acc, category) => {
       acc[category] = Math.abs(
         expenses
           .filter((t) => t.category === category)
+          .reduce((sum, t) => sum + t.amount, 0),
+      )
+      return acc
+    }, {})
+
+    const prevCategoryTotals = CATEGORIES.reduce((acc, category) => {
+      acc[category] = Math.abs(
+        expenses
+          .filter(
+            (t) =>
+              t.category === category &&
+              t.date &&
+              t.date.startsWith(prevMonthPrefix),
+          )
           .reduce((sum, t) => sum + t.amount, 0),
       )
       return acc
@@ -834,22 +871,21 @@ export function AppProvider({ children }) {
       const spent = categoryTotals[category] || 0
       const limit = Number(budgets[category]) || 0
       const used = ratioPercent(spent, limit)
+      const lastMonth = prevCategoryTotals[category] || 0
       return {
         category,
         spent,
         limit,
         remaining: Math.max(0, limit - spent),
         usedPercent: used,
-        lastMonth: LAST_MONTH_CATEGORIES[category] || 0,
-        deltaVsLastMonth: ratioPercent(
-          spent - (LAST_MONTH_CATEGORIES[category] || 0),
-          LAST_MONTH_CATEGORIES[category] || 1,
-        ),
+        lastMonth,
+        deltaVsLastMonth:
+          lastMonth > 0 ? ratioPercent(spent - lastMonth, lastMonth) : null,
       }
     })
 
     const largest = [...categoryRows].sort((a, b) => b.spent - a.spent)[0]
-    const avgDailySpend = Math.round(totalExpenses / 30)
+    const avgDailySpend = Math.round(totalExpenses / Math.max(1, now.getDate()))
 
     const activeLoans = state.loans.filter((loan) => loan.status !== 'Closed')
     const emiTotal = activeLoans.reduce((sum, loan) => sum + loan.emi, 0)
@@ -871,13 +907,34 @@ export function AppProvider({ children }) {
       hasTransactions: transactions.length > 0 || totalIncome > 0,
     })
 
-    /* 6-month series — current month is dynamic and live */
-    const currentMonthShort = new Date().toLocaleDateString('en-US', { month: 'short' })
-    const monthlySeries = MONTHLY_HISTORY.map((row, idx) =>
-      row.short === currentMonthShort || idx === MONTHLY_HISTORY.length - 1
-        ? { ...row, income: totalIncome, expenses: totalExpenses, savings: netSavings }
-        : row,
-    )
+    /* 6-month series derived dynamically from transaction history */
+    const monthlySeries = Array.from({ length: 6 }, (_, idx) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - idx), 1)
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      const month = d.toLocaleDateString('en-US', { month: 'long' })
+      const short = d.toLocaleDateString('en-US', { month: 'short' })
+      const isCurrent = idx === 5
+
+      const monthExpenses = Math.abs(
+        expenses
+          .filter((t) => t.date && t.date.startsWith(key))
+          .reduce((sum, t) => sum + t.amount, 0),
+      )
+      const monthIncomeTxns = incomeTxns
+        .filter((t) => t.date && t.date.startsWith(key))
+        .reduce((sum, t) => sum + t.amount, 0)
+
+      const rowExpenses = isCurrent ? Math.max(monthExpenses, totalExpenses) : monthExpenses
+      const rowIncome = isCurrent ? Math.max(totalIncome, monthIncomeTxns) : monthIncomeTxns
+
+      return {
+        month,
+        short,
+        income: rowIncome,
+        expenses: rowExpenses,
+        savings: rowIncome - rowExpenses,
+      }
+    })
     let running = SAVINGS_BASE
     const savingsGrowth = monthlySeries.map((row) => {
       running += row.savings
@@ -885,8 +942,6 @@ export function AppProvider({ children }) {
     })
 
     /* daily spend — current month to today */
-    const now = new Date()
-    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     const monthTxns = expenses.filter((t) => t.date && t.date.startsWith(monthPrefix))
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
     const currentDay = now.getDate()
@@ -923,28 +978,40 @@ export function AppProvider({ children }) {
       return { ...week, amount }
     })
 
-    const prevBalance = BALANCE_TREND[4]?.value ?? 0
+    const prevMonthRow = monthlySeries[4]
+    const curMonthRow = monthlySeries[5]
     const deltas = {
       balance: {
-        value: prevBalance > 0 ? ratioPercent(balance - prevBalance, prevBalance) : 0,
-        direction: balance >= prevBalance ? 'up' : 'down',
+        value: baseBalance > 0 ? ratioPercent(balance - baseBalance, baseBalance) : null,
+        direction: balance >= baseBalance ? 'up' : 'down',
       },
       income: {
-        value: 0,
-        direction: 'neutral',
+        value:
+          prevMonthRow.income > 0
+            ? ratioPercent(curMonthRow.income - prevMonthRow.income, prevMonthRow.income)
+            : null,
+        direction: curMonthRow.income >= prevMonthRow.income ? 'up' : 'down',
       },
       expenses: {
-        value: 0,
-        direction: 'neutral',
+        value:
+          prevMonthRow.expenses > 0
+            ? ratioPercent(curMonthRow.expenses - prevMonthRow.expenses, prevMonthRow.expenses)
+            : null,
+        direction: curMonthRow.expenses >= prevMonthRow.expenses ? 'up' : 'down',
       },
       savings: {
-        value: 0,
-        direction: 'neutral',
+        value:
+          prevMonthRow.savings !== 0
+            ? ratioPercent(curMonthRow.savings - prevMonthRow.savings, Math.abs(prevMonthRow.savings))
+            : null,
+        direction: curMonthRow.savings >= prevMonthRow.savings ? 'up' : 'down',
       },
     }
 
     return {
       period: DEMO_MONTH,
+      prevMonthShort,
+      prevMonthLong,
       transactions,
       expenses,
       incomeTxns,
@@ -1013,6 +1080,7 @@ export function AppProvider({ children }) {
       toggleTheme,
       setTheme,
       toggleSidebar,
+      resetAllUserData,
       resetDemoData,
       isFirebaseConfigured,
       recurringRules,
@@ -1060,6 +1128,7 @@ export function AppProvider({ children }) {
       toggleTheme,
       setTheme,
       toggleSidebar,
+      resetAllUserData,
       resetDemoData,
       recurringRules,
       recurringModalOpen,

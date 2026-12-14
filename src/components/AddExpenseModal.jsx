@@ -359,8 +359,8 @@ export default function AddExpenseModal({ open, onClose }) {
 
         <p className="flex items-start gap-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
           <Wallet size={13} className="mt-px shrink-0" />
-          Saved to your browser via localStorage — the dashboard, expenses,
-          budget and insights pages all update instantly.
+          Synced to your account — the dashboard, expenses, budget and insights
+          pages all update instantly.
         </p>
       </form>
     </Modal>

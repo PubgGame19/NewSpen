@@ -24,7 +24,6 @@ import Button from '../components/ui/Button'
 import Logo from '../components/ui/Logo'
 import Toaster from '../components/ui/Toaster'
 import {
-  DEMO_CREDENTIALS,
   MIN_PASSWORD_LENGTH,
   buildSession,
   validateCredentials,
@@ -149,18 +148,17 @@ export default function Login() {
     if (!isFirebaseConfigured) {
       window.setTimeout(() => {
         const googleSession = {
-          email: 'alex.morgan@gmail.com',
-          name: 'Alex Morgan',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          initials: 'AM',
-          provider: 'google-demo',
-          token: 'demo-google-token-' + Date.now(),
+          email: 'user@spenance.app',
+          name: 'Local Account',
+          initials: 'LA',
+          provider: 'local-oauth',
+          token: 'local-session-token-' + Date.now(),
         }
         signIn(googleSession, remember)
         pushToast({
-          title: 'Signed in with Google (Demo)',
-          body: 'Add Firebase credentials in Vercel to activate live Google Cloud OAuth.',
-          tone: 'emerald',
+          title: 'Signed in locally',
+          body: 'Firebase environment variables are not set; running in local storage mode.',
+          tone: 'sky',
         })
         setGoogleSubmitting(false)
         navigate(redirectTo, { replace: true })
@@ -226,7 +224,7 @@ export default function Login() {
       {/* ----------------- DYNAMIC ANIMATED LIVING BACKGROUND ----------------- */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         {/* Deep ambient dark mesh */}
-        <div className="absolute inset-0 bg-radial-gradient from-slate-900 via-slate-950 to-[#030712] opacity-95" />
+        <div className="absolute inset-0 bg-radial from-slate-900 via-slate-950 to-[#030712] opacity-95" />
 
         {/* Floating Orb 1: Emerald glow */}
         <div className="animate-float-slow absolute -top-32 -left-32 h-[550px] w-[550px] rounded-full bg-gradient-to-tr from-emerald-600/30 to-teal-400/20 blur-[120px]" />
@@ -255,8 +253,8 @@ export default function Login() {
               <TrendingUp size={16} />
             </div>
             <div>
-              <p className="text-[11px] font-medium text-slate-400">Monthly Savings</p>
-              <p className="text-xs font-bold text-white">+36.3% Rate</p>
+              <p className="text-[11px] font-medium text-slate-400">Savings Engine</p>
+              <p className="text-xs font-bold text-white">50/30/20 Tracking</p>
             </div>
           </div>
 
@@ -275,8 +273,8 @@ export default function Login() {
               <Wallet size={16} />
             </div>
             <div>
-              <p className="text-[11px] font-medium text-slate-400">Active Balance</p>
-              <p className="text-xs font-bold text-white">₹52,450</p>
+              <p className="text-[11px] font-medium text-slate-400">Real-Time Ledger</p>
+              <p className="text-xs font-bold text-white">Cloud Synchronized</p>
             </div>
           </div>
 
@@ -318,7 +316,7 @@ export default function Login() {
                 isFirebaseConfigured ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
               }`}
             />
-            <span>{isFirebaseConfigured ? 'Firebase Cloud Active' : 'Demo Mode (Offline)'}</span>
+            <span>{isFirebaseConfigured ? 'Firebase Cloud Active' : 'Local Storage Mode'}</span>
           </div>
 
           <button

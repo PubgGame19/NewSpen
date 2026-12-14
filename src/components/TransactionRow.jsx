@@ -54,7 +54,7 @@ export default function TransactionRow({ txn, onDelete, onUpdateCategory, onTogg
               <option
                 key={cat}
                 value={cat}
-                className="bg-white text-slate-800 dark:bg-slate-850 dark:text-slate-200"
+                className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-200"
               >
                 {cat}
               </option>

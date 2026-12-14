@@ -5,10 +5,11 @@ import { formatINR } from '../utils/format'
 import CategoryIcon from './CategoryIcon'
 import ProgressBar from './ui/ProgressBar'
 
-export default function BudgetCard({ row }) {
+export default function BudgetCard({ row, prevMonthLabel = 'last mo' }) {
   const meta = CATEGORY_META[row.category] || CATEGORY_META.Other
-  const status = budgetStatus(row.usedPercent)
-  const delta = row.deltaVsLastMonth || 0
+  const status = budgetStatus(row.usedPercent, row.limit)
+  const hasPrev = typeof row.deltaVsLastMonth === 'number' && Number.isFinite(row.deltaVsLastMonth)
+  const delta = hasPrev ? row.deltaVsLastMonth : 0
   const up = delta >= 0
 
   return (
@@ -45,16 +46,22 @@ export default function BudgetCard({ row }) {
               / {formatINR(row.limit)}
             </span>
           </p>
-          <span
-            className={`tabular flex items-center gap-1 text-[11px] font-semibold ${
-              up
-                ? 'text-rose-600 dark:text-rose-400'
-                : 'text-emerald-600 dark:text-emerald-400'
-            }`}
-          >
-            {up ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
-            {Math.abs(delta).toFixed(1)}% vs Aug
-          </span>
+          {hasPrev ? (
+            <span
+              className={`tabular flex items-center gap-1 text-[11px] font-semibold ${
+                up
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {up ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+              {Math.abs(delta).toFixed(1)}% vs {prevMonthLabel}
+            </span>
+          ) : (
+            <span className="muted text-[11px] font-medium">
+              No {prevMonthLabel} spend
+            </span>
+          )}
         </div>
 
         <ProgressBar

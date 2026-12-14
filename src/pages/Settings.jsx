@@ -31,10 +31,9 @@ export default function Settings() {
   const {
     profile,
     updateProfile,
-    setMonthlyIncome,
     theme,
     setTheme,
-    resetDemoData,
+    resetAllUserData,
     pushToast,
     transactions,
     budgets,
@@ -122,8 +121,6 @@ export default function Settings() {
       initials: initials || profile.initials,
       firstName: draft.name.split(' ')[0] || profile.firstName,
     })
-    // Keep the salary credit in sync so every metric follows the new income
-    if (incomeChanged) setMonthlyIncome(nextIncome)
 
     setSaved(true)
     window.setTimeout(() => setSaved(false), 2000)
@@ -535,7 +532,7 @@ export default function Settings() {
               icon={RotateCcw}
               onClick={async () => {
                 if (window.confirm('Reset all financial data, budgets, and transactions to zero?')) {
-                  await resetDemoData()
+                  await resetAllUserData()
                   pushToast({
                     title: 'Account reset to zero',
                     body: 'All transactions, loans, and budgets have been cleared.',

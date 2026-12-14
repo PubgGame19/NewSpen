@@ -54,7 +54,9 @@ export default function Budget() {
     avgDailySpend,
     netSavings,
     savingsRate,
+    totalIncome,
     period,
+    prevMonthShort,
     openRecurringModal,
   } = useApp()
   const theme = useChartTheme()
@@ -343,7 +345,7 @@ export default function Budget() {
         />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {categoryRows.map((row) => (
-            <BudgetCard key={row.category} row={row} />
+            <BudgetCard key={row.category} row={row} prevMonthLabel={prevMonthShort} />
           ))}
         </div>
       </section>
@@ -352,44 +354,85 @@ export default function Budget() {
       <Card className="card-pad animate-rise">
         <CardHeader
           title="Smart adjustments"
-          subtitle="Small changes that keep this month inside the envelope."
+          subtitle="Live actions calculated from your current category envelopes and cash flow."
         />
         <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {[
-            {
-              title: 'Shopping is 96% used',
-              body: `Only ${formatINR(
-                categoryRows.find((r) => r.category === 'Shopping')?.remaining || 0,
-              )} left — pause online orders until October.`,
-            },
-            {
-              title: 'Food is 77.5% used',
-              body: `Reducing delivery orders by ₹500 brings Food back to a comfortable pace.`,
-            },
-            {
-              title: 'Bills are fixed',
-              body: 'Rent, electricity and broadband rarely change — keep ₹8,000 ring-fenced.',
-            },
-            {
-              title: 'Move surplus to savings',
-              body: `Projected surplus is ${formatINR(
-                netSavings,
-              )}. Transfer it on the 1st so it is not spent.`,
-            },
-          ].map((tip) => (
-            <li
-              key={tip.title}
-              className="flex gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800"
-            >
-              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300">
-                <TrendingDown size={15} strokeWidth={2.2} />
-              </span>
-              <div>
-                <p className="heading text-[13px] font-semibold">{tip.title}</p>
-                <p className="muted mt-0.5 text-[12px] leading-snug">{tip.body}</p>
-              </div>
-            </li>
-          ))}
+          {(() => {
+            const byUsage = [...categoryRows]
+              .filter((r) => r.limit > 0)
+              .sort((a, b) => b.usedPercent - a.usedPercent)
+            const topSpend = [...categoryRows].sort((a, b) => b.spent - a.spent)[0]
+            const tightest = byUsage[0]
+            const secondTightest = byUsage[1]
+            const tips = []
+
+            if (budgetTotal <= 0) {
+              tips.push({
+                title: 'Configure category limits',
+                body: 'Click Edit Budget to assign monthly caps per category so pace alerts can protect your surplus.',
+              })
+            } else {
+              if (tightest) {
+                tips.push({
+                  title: `${tightest.category} is ${tightest.usedPercent.toFixed(1)}% used`,
+                  body:
+                    tightest.spent > tightest.limit
+                      ? `Exceeded limit by ${formatINR(tightest.spent - tightest.limit)} — shift discretionary spending or rebalance limits.`
+                      : `${formatINR(tightest.remaining)} left of ${formatINR(tightest.limit)} for the remaining ${daysLeft} days.`,
+                })
+              }
+              if (secondTightest) {
+                tips.push({
+                  title: `${secondTightest.category} is ${secondTightest.usedPercent.toFixed(1)}% used`,
+                  body:
+                    secondTightest.usedPercent >= 70
+                      ? `Pace carefully — ${formatINR(secondTightest.remaining)} remains (${formatINR(Math.round(secondTightest.remaining / daysLeft))}/day).`
+                      : `Healthy headroom with ${formatINR(secondTightest.remaining)} still available.`,
+                })
+              }
+            }
+
+            tips.push({
+              title:
+                topSpend && topSpend.spent > 0
+                  ? `Top category: ${topSpend.category}`
+                  : 'Track daily outflows',
+              body:
+                topSpend && topSpend.spent > 0
+                  ? `${formatINR(topSpend.spent)} spent so far. Trimming 10% frees up ${formatINR(Math.round(topSpend.spent * 0.1))}.`
+                  : 'Log or import your transactions on the Expenses page to see live category optimization hints.',
+            })
+
+            tips.push({
+              title:
+                netSavings > 0
+                  ? 'Route surplus into savings'
+                  : totalIncome > 0
+                    ? 'Restore positive cash flow'
+                    : 'Set monthly income baseline',
+              body:
+                netSavings > 0
+                  ? `Current surplus is ${formatINR(netSavings)} (${formatPercent(savingsRate)} rate). Automate transfers early in the month.`
+                  : totalIncome > 0
+                    ? `Expenses exceed income by ${formatINR(Math.abs(netSavings))}. Trim discretionary categories to recover balance.`
+                    : 'Set your monthly income in Settings or Dashboard to benchmark your 50/30/20 allocation.',
+            })
+
+            return tips.map((tip) => (
+              <li
+                key={tip.title}
+                className="flex gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800"
+              >
+                <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  <TrendingDown size={15} strokeWidth={2.2} />
+                </span>
+                <div>
+                  <p className="heading text-[13px] font-semibold">{tip.title}</p>
+                  <p className="muted mt-0.5 text-[12px] leading-snug">{tip.body}</p>
+                </div>
+              </li>
+            ))
+          })()}
         </ul>
       </Card>
 

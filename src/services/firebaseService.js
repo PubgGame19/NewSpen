@@ -233,17 +233,17 @@ export async function purgeUserMockDataFromFirestore(uid) {
 export async function resetAllUserDataFirestore(uid) {
   if (!isFirebaseConfigured || !db || !uid) return
   try {
-    const txnsSnap = await getDocs(collection(db, 'users', uid, 'transactions'))
-    for (const d of txnsSnap.docs) {
-      await deleteDoc(d.ref)
-    }
-    const loansSnap = await getDocs(collection(db, 'users', uid, 'loans'))
-    for (const d of loansSnap.docs) {
-      await deleteDoc(d.ref)
+    const subcollections = ['transactions', 'loans', 'recurring']
+    for (const sub of subcollections) {
+      const snap = await getDocs(collection(db, 'users', uid, sub))
+      for (const d of snap.docs) {
+        await deleteDoc(d.ref)
+      }
     }
     const userRef = doc(db, 'users', uid)
     await updateDoc(userRef, {
       budgets: DEFAULT_BUDGETS,
+      'profile.openingBalance': 0,
       'profile.monthlyIncome': 0,
       'profile.emergencyFund': 0,
       'profile.debtToIncome': 0,

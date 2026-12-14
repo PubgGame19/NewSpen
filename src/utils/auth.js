@@ -108,7 +108,7 @@ export function buildSession(email) {
     email: cleanEmail,
     name: demo ? name : name.replace(/\b\w/g, (c) => c.toUpperCase()),
     initials: demo ? DEMO_USER.initials : initialsOf(name),
-    accountType: demo ? DEMO_USER.accountType : 'Demo Account',
+    accountType: demo ? DEMO_USER.accountType : 'Local Account',
     isDemo: demo,
     signedInAt: new Date().toISOString(),
   }

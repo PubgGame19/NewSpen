@@ -106,6 +106,8 @@ export default function Dashboard() {
     setOpeningBalance,
     setMonthlyIncome,
     pushToast,
+    categoryRows,
+    savingsRate,
   } = metrics
   const theme = useChartTheme()
   const navigate = useNavigate()
@@ -193,6 +195,44 @@ export default function Dashboard() {
         kind: 'loan',
       }))
   }, [loans])
+
+  const aiTeaser = useMemo(() => {
+    const hasActivity = transactions.length > 0 || totalIncome > 0 || totalExpenses > 0
+    if (!hasActivity) {
+      return {
+        headline: 'Connect your financial baseline for live AI coaching.',
+        detail:
+          'Set your bank balance, monthly income, or import a bank statement CSV to unlock tailored cash-flow optimization.',
+      }
+    }
+    const topHot = [...categoryRows]
+      .filter((r) => r.limit > 0)
+      .sort((a, b) => b.usedPercent - a.usedPercent)[0]
+    const topSpend = [...categoryRows].sort((a, b) => b.spent - a.spent)[0]
+
+    if (topHot && topHot.usedPercent >= 85) {
+      const trimTarget = Math.max(500, Math.round(topHot.spent * 0.15 / 100) * 100)
+      return {
+        headline: `Trimming ${topHot.category} by ${formatINR(trimTarget)} keeps your budget on track.`,
+        detail: `${topHot.category} is at ${topHot.usedPercent.toFixed(0)}% of its ${formatINR(topHot.limit)} limit. Ask SPENANCE AI how to rebalance your envelopes.`,
+      }
+    }
+    if (totalIncome > 0 && savingsRate < 20) {
+      const gap = Math.max(0, Math.round(totalIncome * 0.2 - netSavings))
+      return {
+        headline: `Saving ${formatINR(gap)} more reaches the 20% benchmark.`,
+        detail: topSpend?.spent > 0
+          ? `Your largest outflow is ${topSpend.category} (${formatINR(topSpend.spent)}). Ask SPENANCE AI for targeted optimizations.`
+          : `Current savings rate is ${savingsRate.toFixed(1)}%. Ask SPENANCE AI how to lift monthly retention.`,
+      }
+    }
+    return {
+      headline: `Your savings rate is ${savingsRate.toFixed(1)}% (${formatINR(netSavings)} net surplus).`,
+      detail: topSpend?.spent > 0
+        ? `${topSpend.category} leads monthly spend at ${formatINR(topSpend.spent)}. Ask SPENANCE AI where to deploy your surplus.`
+        : 'Everything looks balanced. Ask SPENANCE AI about SIP allocation, prepayments, or long-term projections.',
+    }
+  }, [transactions.length, totalIncome, totalExpenses, categoryRows, savingsRate, netSavings])
 
   return (
     <div className="space-y-6">
@@ -696,12 +736,10 @@ export default function Dashboard() {
             <div>
               <p className="eyebrow">SPENANCE AI</p>
               <h3 className="heading mt-1 text-[15px] font-semibold">
-                You could save about ₹2,000 more this month.
+                {aiTeaser.headline}
               </h3>
               <p className="muted mt-1 max-w-xl text-[13px] leading-snug">
-                Food delivery is up 18% and Shopping has 96% of its budget used.
-                Ask your assistant how to rebalance without changing your
-                lifestyle.
+                {aiTeaser.detail}
               </p>
             </div>
           </div>
