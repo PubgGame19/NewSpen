@@ -10,7 +10,9 @@
 const MODEL_ALLOWLIST = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash']
 const DEFAULT_MODEL = MODEL_ALLOWLIST[0]
 const MAX_PROMPT_CHARS = 14000
-const MAX_OUTPUT_TOKENS = 1200
+const MAX_OUTPUT_TOKENS = 1600
+const MAX_HISTORY_TURNS = 8
+const MAX_HISTORY_CHARS = 600
 const UPSTREAM_TIMEOUT_MS = 15000
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 const RATE_LIMIT_MAX = 20
@@ -130,7 +132,30 @@ async function hasValidFirebaseToken(req, webKey) {
   }
 }
 
-async function callGemini(prompt, model, temperature, maxOutputTokens) {
+/**
+ * Builds the Gemini conversation from the earlier chat turns plus the new
+ * question, so follow-ups like "and how?" keep their context.
+ */
+function buildContents(prompt, history) {
+  const contents = []
+
+  for (const item of Array.isArray(history) ? history.slice(-MAX_HISTORY_TURNS) : []) {
+    if (!item || typeof item.text !== 'string') continue
+    const text = item.text.trim().slice(0, MAX_HISTORY_CHARS)
+    if (!text) continue
+    const role = item.role === 'user' ? 'user' : 'model'
+    const last = contents[contents.length - 1]
+    if (last && last.role === role) last.parts[0].text += `\n\n${text}`
+    else contents.push({ role, parts: [{ text }] })
+  }
+
+  // Gemini needs the conversation to start with the user.
+  while (contents.length && contents[0].role !== 'user') contents.shift()
+  contents.push({ role: 'user', parts: [{ text: prompt }] })
+  return contents
+}
+
+async function callGemini(contents, model, temperature, maxOutputTokens) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS)
   try {
@@ -140,7 +165,7 @@ async function callGemini(prompt, model, temperature, maxOutputTokens) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          contents,
           generationConfig: { temperature, maxOutputTokens },
         }),
         signal: controller.signal,
@@ -240,7 +265,8 @@ export default async function handler(req, res) {
     }
   }
 
-  const result = await callGemini(prompt, model, temperature, maxOutputTokens)
+  const contents = buildContents(prompt, body.history)
+  const result = await callGemini(contents, model, temperature, maxOutputTokens)
   if (!result.ok) {
     return send(res, result.status, { error: 'upstream_error', message: result.message })
   }

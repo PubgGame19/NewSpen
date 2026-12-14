@@ -74,6 +74,25 @@ const anonymous = await call('/api/gemini', {
 })
 record('serves a visitor with no token', anonymous.status === 200 && Boolean(anonymous.body.text), anonymous)
 
+// 7. keeps the context of earlier chat turns
+const followUp = await call('/api/gemini', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    prompt: 'Which animal did I mention? Reply with one word.',
+    history: [
+      { role: 'user', text: 'My biggest expense is hamster food.' },
+      { role: 'ai', text: 'Noted, hamster food is your top cost.' },
+    ],
+    maxOutputTokens: 30,
+  }),
+})
+record(
+  'uses the earlier chat turns',
+  followUp.status === 200 && /hamster/i.test(followUp.body.text || ''),
+  followUp,
+)
+
 server.close()
 
 let failed = 0

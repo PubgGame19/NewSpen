@@ -175,12 +175,25 @@ INSTRUCTIONS:
 }
 
 /**
+ * Keeps the last few chat turns so follow-up questions keep their context.
+ * The seeded greeting is not part of the real conversation, so it is dropped.
+ */
+function recentHistory(chat) {
+  if (!Array.isArray(chat)) return []
+  return chat
+    .filter((message) => message && message.id !== 'msg-0' && typeof message.text === 'string')
+    .slice(-6)
+    .map((message) => ({ role: message.role === 'user' ? 'user' : 'ai', text: message.text }))
+}
+
+/**
  * Sends a query with the user's live financial context to our server,
  * or falls back seamlessly to the smart built-in engine.
  */
-export async function askGeminiFinancialAdvisor(userQuestion, financialContext) {
+export async function askGeminiFinancialAdvisor(userQuestion, financialContext, chat = []) {
   const prompt = buildFinancialPrompt(financialContext, userQuestion)
   const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) }
+  const history = recentHistory(chat)
 
   for (const model of CANDIDATE_MODELS) {
     const { signal, cancel } = createTimeoutSignal(REQUEST_TIMEOUT_MS)
@@ -190,9 +203,10 @@ export async function askGeminiFinancialAdvisor(userQuestion, financialContext) 
         headers,
         body: JSON.stringify({
           prompt,
+          history,
           model,
           temperature: 0.65,
-          maxOutputTokens: 800,
+          maxOutputTokens: 1000,
         }),
         signal,
       })

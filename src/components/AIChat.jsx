@@ -177,7 +177,7 @@ export default function AIChat() {
     }
 
     try {
-      const result = await askGeminiFinancialAdvisor(question, financialContext)
+      const result = await askGeminiFinancialAdvisor(question, financialContext, chat)
       pushChatMessage({
         role: 'ai',
         text: result.response,
