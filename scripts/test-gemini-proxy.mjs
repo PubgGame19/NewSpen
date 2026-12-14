@@ -57,7 +57,7 @@ record('rejects an empty prompt with 400', empty.status === 400, empty)
 const put = await call('/api/gemini', { method: 'PUT' })
 record('rejects PUT with 405', put.status === 405, put)
 
-// 5. refuses an unauthenticated call when user checking is on
+// 5. refuses a bad sign-in token when one is sent
 process.env.VITE_FIREBASE_API_KEY = webKey
 const unauth = await call('/api/gemini', {
   method: 'POST',
@@ -66,13 +66,13 @@ const unauth = await call('/api/gemini', {
 })
 record('refuses a bad sign-in token with 401', unauth.status === 401, unauth)
 
-// 6. refuses a call with no token at all when user checking is on
+// 6. serves a visitor who has no Firebase token (the app session is local)
 const anonymous = await call('/api/gemini', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ prompt: 'Reply with READY' }),
+  body: JSON.stringify({ prompt: 'Reply with the single word: READY', maxOutputTokens: 20 }),
 })
-record('refuses an anonymous call with 401', anonymous.status === 401, anonymous)
+record('serves a visitor with no token', anonymous.status === 200 && Boolean(anonymous.body.text), anonymous)
 
 server.close()
 

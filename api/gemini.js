@@ -12,6 +12,8 @@ const DEFAULT_MODEL = MODEL_ALLOWLIST[0]
 const MAX_PROMPT_CHARS = 14000
 const MAX_OUTPUT_TOKENS = 1200
 const UPSTREAM_TIMEOUT_MS = 15000
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
+const RATE_LIMIT_MAX = 20
 const FIREBASE_LOOKUP_URL =
   'https://identitytoolkit.googleapis.com/v1/accounts:lookup'
 
@@ -22,6 +24,42 @@ function geminiKey() {
 /** The public Firebase web key. It is safe to expose; it only identifies the project. */
 function firebaseWebKey() {
   return (process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || '').trim()
+}
+
+/**
+ * The app session is kept in browser storage, so most visitors have no
+ * Firebase ID token. They get a per-IP quota instead of a hard refusal.
+ * The count lives in memory, so each server instance keeps its own count.
+ */
+const rateBuckets = new Map()
+
+function clientIp(req) {
+  const forwarded = req.headers?.['x-forwarded-for']
+  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded
+  return String(raw || req.headers?.['x-real-ip'] || 'unknown').split(',')[0].trim()
+}
+
+function checkRateLimit(req) {
+  const now = Date.now()
+  const ip = clientIp(req)
+  const hits = (rateBuckets.get(ip) || []).filter((time) => now - time < RATE_LIMIT_WINDOW_MS)
+
+  if (hits.length >= RATE_LIMIT_MAX) {
+    rateBuckets.set(ip, hits)
+    const waitMs = RATE_LIMIT_WINDOW_MS - (now - hits[0])
+    return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1000)) }
+  }
+
+  hits.push(now)
+  rateBuckets.set(ip, hits)
+
+  if (rateBuckets.size > 5000) {
+    for (const [key, times] of rateBuckets) {
+      if (!times.some((time) => now - time < RATE_LIMIT_WINDOW_MS)) rateBuckets.delete(key)
+    }
+  }
+
+  return { ok: true, remaining: RATE_LIMIT_MAX - hits.length }
 }
 
 function readJsonBody(req) {
@@ -132,7 +170,11 @@ export default async function handler(req, res) {
   const webKey = firebaseWebKey()
 
   if (req.method === 'GET' || req.method === 'HEAD') {
-    return send(res, 200, { available: Boolean(key), authRequired: Boolean(webKey) })
+    return send(res, 200, {
+      available: Boolean(key),
+      authRequired: false,
+      rateLimit: `${RATE_LIMIT_MAX} requests per ${RATE_LIMIT_WINDOW_MS / 60000} minutes per address`,
+    })
   }
 
   if (req.method !== 'POST') {
@@ -177,12 +219,23 @@ export default async function handler(req, res) {
     MAX_OUTPUT_TOKENS,
   )
 
-  if (webKey) {
+  const limit = checkRateLimit(req)
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds))
+    return send(res, 429, {
+      error: 'rate_limited',
+      message: 'Too many AI requests. Wait a few minutes and try again.',
+    })
+  }
+
+  // A signed-in visitor sends a token; check it when it is there.
+  const tokenHeader = req.headers?.authorization || req.headers?.Authorization || ''
+  if (webKey && tokenHeader) {
     const verified = await hasValidFirebaseToken(req, webKey)
     if (!verified) {
       return send(res, 401, {
         error: 'unauthorized',
-        message: 'Sign in to use the AI consultant.',
+        message: 'Your sign-in token is not valid. Sign in again.',
       })
     }
   }
